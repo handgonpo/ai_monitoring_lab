@@ -1,0 +1,83 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: ai-lab
+spec:
+  type: ClusterIP
+  selector:
+    app: backend
+  ports:
+  - port: 8000
+    targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: ai-lab
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      containers:
+      - name: backend
+        image: ai-monitoring-lab-backend:1.0
+        imagePullPolicy: Never
+        envFrom:
+        - configMapRef:
+            name: lab-config
+        - secretRef:
+            name: lab-secret
+        command:
+        - gunicorn
+        - config.wsgi:application
+        - --bind
+        - 0.0.0.0:8000
+        - --workers
+        - '1'
+        - --threads
+        - '4'
+        - --access-logfile
+        - '-'
+        - --error-logfile
+        - '-'
+        ports:
+        - containerPort: 8000
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: '1'
+            memory: 512Mi
+        startupProbe:
+          tcpSocket:
+            port: 8000
+          periodSeconds: 3
+          failureThreshold: 40
+        readinessProbe:
+          httpGet:
+            path: /health/
+            port: 8000
+            httpHeaders:
+            - name: Host
+              value: backend
+          periodSeconds: 5
+          timeoutSeconds: 6
+          failureThreshold: 3
+        livenessProbe:
+          tcpSocket:
+            port: 8000
+          periodSeconds: 10
+          failureThreshold: 5
+      terminationGracePeriodSeconds: 30

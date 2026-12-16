@@ -1,0 +1,40 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: lab-config
+  namespace: ai-lab
+data:
+  DJANGO_DEBUG: '0'
+  POSTGRES_DB: monitoring_lab
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: '5432'
+  CELERY_BROKER_URL: redis://redis:6379/0
+  AI_SERVICE_URL: http://ai:8001
+  AI_TIMEOUT_SECONDS: '20'
+  CELERY_CONCURRENCY: '2'
+  HF_REPO: Heliosoph/mobilenetv2-onnx
+  HF_REVISION: c0ec47a7c78d4a60f37c2cd8c65d6bd5e5e6289c
+  AI_THREADS: '1'
+  HF_HOME: /cache/huggingface
+  HF_HUB_DISABLE_XET: '1'
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: lab-secret
+  namespace: ai-lab
+type: Opaque
+stringData:
+  DJANGO_SECRET_KEY: local-classroom-only-change-in-production
+  POSTGRES_USER: labuser
+  POSTGRES_PASSWORD: labpassword
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: grafana-secret
+  namespace: ai-lab
+type: Opaque
+stringData:
+  GRAFANA_ADMIN_PASSWORD: labgrafana

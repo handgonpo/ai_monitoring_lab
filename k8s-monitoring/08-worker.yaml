@@ -1,0 +1,76 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: worker
+  namespace: ai-lab
+spec:
+  selector:
+    app: worker
+  ports:
+  - name: metrics
+    port: 9101
+    targetPort: 9101
+  clusterIP: None
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  namespace: ai-lab
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app: worker
+  template:
+    metadata:
+      labels:
+        app: worker
+    spec:
+      containers:
+      - name: worker
+        image: ai-monitoring-lab-backend:1.0
+        imagePullPolicy: Never
+        envFrom:
+        - configMapRef:
+            name: lab-config
+        - secretRef:
+            name: lab-secret
+        command:
+        - sh
+        - -c
+        - mkdir -p /tmp/worker-prometheus && rm -f /tmp/worker-prometheus/*.db && exec celery -A config worker --loglevel=INFO
+          --concurrency="$CELERY_CONCURRENCY" --hostname=worker@%h
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: '1'
+            memory: 768Mi
+        readinessProbe:
+          tcpSocket:
+            port: 9101
+          periodSeconds: 5
+          failureThreshold: 3
+        env:
+        - name: PROMETHEUS_MULTIPROC_DIR
+          value: /tmp/worker-prometheus
+        ports:
+        - name: metrics
+          containerPort: 9101
+        startupProbe:
+          tcpSocket:
+            port: 9101
+          periodSeconds: 5
+          failureThreshold: 60
+        volumeMounts:
+        - name: worker-metrics
+          mountPath: /tmp/worker-prometheus
+      terminationGracePeriodSeconds: 45
+      volumes:
+      - name: worker-metrics
+        emptyDir: {}

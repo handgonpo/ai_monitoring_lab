@@ -1,0 +1,78 @@
+name: ai-monitoring-lab
+x-backend: &backend
+  build: ./backend
+  image: ai-monitoring-lab-backend:1.0
+  env_file: .env
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?copy env.sample to .env}
+      POSTGRES_USER: ${POSTGRES_USER:?copy env.sample to .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy env.sample to .env}
+    ports:
+      - "127.0.0.1:${DB_PORT:-5433}:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  ai:
+    build: ./ai
+    env_file: .env
+    environment:
+      HF_HOME: /cache/huggingface
+      HF_HUB_DISABLE_XET: "1"
+    ports:
+      - "127.0.0.1:${AI_PORT:-8001}:8001"
+    volumes:
+      - hf_cache:/cache/huggingface
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      start_period: 180s
+      retries: 24
+  backend:
+    <<: *backend
+    command: ["sh", "-c", "python manage.py migrate --noinput && exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 1 --threads 4 --access-logfile - --error-logfile -"]
+    ports:
+      - "127.0.0.1:${DJANGO_PORT:-8000}:8000"
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      start_period: 20s
+      retries: 20
+  worker:
+    <<: *backend
+    command: ["sh", "-c", "exec celery -A config worker --loglevel=INFO --concurrency=$$CELERY_CONCURRENCY --hostname=worker@%h"]
+    depends_on:
+      backend: {condition: service_healthy}
+      ai: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A config inspect ping -d worker@$$HOSTNAME --timeout=4 | grep -q pong"]
+      interval: 15s
+      timeout: 10s
+      start_period: 20s
+      retries: 5
+volumes:
+  pg_data:
+  redis_data:
+  hf_cache:

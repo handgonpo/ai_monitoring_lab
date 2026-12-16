@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Monitoring Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f8;color:#172b40;font:15px system-ui,sans-serif}main{max-width:1000px;margin:36px auto;padding:0 18px}h1{font-size:30px;margin:8px 0}h2{font-size:18px;margin:0 0 15px}p{line-height:1.6}.muted{color:#526578}.panel{background:white;border:1px solid #d9e1e9;border-radius:12px;padding:20px;margin:16px 0}.controls{display:flex;gap:12px;align-items:end;flex-wrap:wrap}label{display:flex;flex-direction:column;gap:5px}select,button{font:inherit;border:1px solid #bccbd8;border-radius:7px;padding:10px 13px;background:white}button{background:#195c93;color:white;cursor:pointer;font-weight:600;border:0}button:disabled{opacity:.5;cursor:wait}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:left;border-bottom:1px solid #e2e8ef;padding:10px 8px}th{color:#53667a;font-size:13px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f6f9;border-radius:7px;padding:12px;line-height:1.5}code{font-size:13px}.status{font-weight:700}.SUCCESS{color:#167044}.FAILURE{color:#b42318}.RUNNING{color:#996000}
+</style>
+</head>
+<body><main>
+<p class="muted">VISION AI · 모니터링 사전 실습</p>
+<h1>AI Monitoring Lab</h1>
+<p class="muted">실제 AI 추론을 요청하고 작업 상태와 DB 저장 결과를 확인합니다. 이 화면은 Grafana 대시보드가 아닙니다.</p>
+<section class="panel"><h2>1. AI 추론 요청</h2>
+<div class="controls">
+<label>서버 내 샘플<select id="sample"><option value="rocket">로켓</option><option value="astronaut">우주비행사</option></select></label>
+<label>실행 유형<select id="mode"><option value="normal">정상 추론</option><option value="slow">느린 추론 (2초 추가)</option><option value="error">강제 오류 (503)</option></select></label>
+<button id="analyze">AI 추론 시작</button>
+</div><p id="message" role="status">아직 요청하지 않았습니다.</p></section>
+<section class="panel"><h2>2. 선택한 작업 결과</h2><pre id="result">-</pre><p class="muted">PENDING: 대기 · RUNNING: 실행 · SUCCESS: 성공 · FAILURE: 실패</p></section>
+<section class="panel"><h2>3. PostgreSQL 검사 이력 (최근 20건)</h2><p class="muted">2초마다 갱신 · 시간 단위 ms</p>
+<div class="tablewrap"><table><thead><tr><th>Job ID</th><th>샘플</th><th>상태</th><th>AI 분류</th><th>큐 대기</th><th>실제 추론</th><th>전체</th></tr></thead><tbody id="history"></tbody></table></div><p id="history-error" role="status"></p></section>
+</main><script>
+const $ = id => document.getElementById(id);
+let selected = null;
+let submitting = false;
+async function api(path, options) {
+  const response = await fetch(path, options);
+  let data;
+  try { data = await response.json(); } catch { throw new Error(`HTTP ${response.status}: JSON 응답 없음`); }
+  if (!response.ok && !(response.status === 503 && data.id)) throw new Error(`HTTP ${response.status}: ${JSON.stringify(data)}`);
+  return data;
+}
+function show(job) {
+  $('result').textContent = JSON.stringify(job, null, 2);
+  $('message').textContent = `${job.id} · ${job.status}`;
+}
+$('analyze').addEventListener('click', async () => {
+  if (submitting) return;
+  submitting = true;
+  $('analyze').disabled = true;
+  selected = null;
+  $('message').textContent = '작업 등록 중...';
+  const mode = $('mode').value;
+  try {
+    const job = await api('/api/jobs/', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sample:$('sample').value,delay_ms:mode==='slow'?2000:0,force_error:mode==='error'})});
+    selected = job.id;
+    show(job);
+  } catch (err) { $('message').textContent = err.message; }
+  finally { submitting = false; $('analyze').disabled = false; }
+});
+async function refresh() {
+  const current = selected;
+  try {
+    const jobs = await api('/api/jobs/');
+    const body = $('history'); body.replaceChildren();
+    for (const job of jobs) {
+      const row = body.insertRow();
+      const values = [job.id.slice(0,8),job.sample,job.status,job.label||'-',job.queue_ms??'-',job.inference_ms??'-',job.total_ms??'-'];
+      values.forEach((value,index)=>{const cell=row.insertCell();cell.textContent=value;if(index===2)cell.className='status '+job.status;});
+    }
+    if (current) {
+      const job = await api(`/api/jobs/${current}/`);
+      if (selected === current) {
+        show(job);
+        if (['SUCCESS','FAILURE'].includes(job.status)) selected = null;
+      }
+    }
+    $('history-error').textContent = '';
+  } catch (err) { $('history-error').textContent = err.message; }
+  finally { setTimeout(refresh,2000); }
+}
+refresh();
+</script></body></html>

@@ -1,0 +1,31 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+  namespace: ai-lab
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: migrate
+        image: ai-monitoring-lab-backend:1.0
+        imagePullPolicy: Never
+        envFrom:
+        - configMapRef:
+            name: lab-config
+        - secretRef:
+            name: lab-secret
+        command:
+        - python
+        - manage.py
+        - migrate
+        - --noinput
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
