@@ -1,0 +1,14 @@
+# GitHub Actions에 표시할 작업 이름
+name: FastAPI CI
+
+# 자동 실행 조건
+on:
+  push:
+    # main 브랜치에 Push할 때 실행
+    branches: [main]
+
+    # 다음 경로의 파일이 변경된 경우에만 실행
+    paths:
+      - 'ai/**'
+      - 'ci/**'
+      - '.github/workflows/ai-ci.yml'
