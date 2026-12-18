@@ -1,4 +1,18 @@
-.env
-__pycache__/
 *.pyc
+
+
+# 실제 환경변수 파일
+.env
+
+# AWS 개인 인증키
+*.pem
+
+# Docker 이미지 압축 파일
+*.tar
+*.tar.gz
+
+# Python 가상환경
 .venv/
+
+# Python 캐시
+__pycache__/
